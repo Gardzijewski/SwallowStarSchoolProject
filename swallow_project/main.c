@@ -4,134 +4,193 @@
 #include <time.h>
 #include <stdbool.h>
 
-#define Opoznienie 30000
-#define Ilosc_gwiazd 20
-#define Ilosc_mysliwych 5
-#define Zycie_jaskolki 3
-#define Szansa_na_gwiazde 2
-#define Szerokosc_ekranu 80
-#define Wysokosc_ekranu 50
+// ==========================================================
+// Constants
+// ==========================================================
+
+#define Delay 60000
+#define Stars_Quantity 20
+#define Hunters_Quantity 20
+#define Swallow_Lp 3
+#define Star_Spawn_Rate 2
+#define Hunter_Spawn_Rate 2
+#define Window_Width 80
+#define Window_Height 50
+
+// =====================================================
+// Actors Structures - Swallow, Hunter, Star Structures
+// =====================================================
 
 typedef struct {
-    float pozycja_x, pozycja_y;
-    float przemieszczenie_x, przemieszczenie_y; 
-    int aktualne_pukty;
-    int aktualne_zycie;
-} Jaskolka;
+    float position_x, position_y;
+    float move_x, move_y; 
+    int total_points;
+    int life_points;
+} Swallow;
 
 typedef struct {
-    float pozycja_x, pozycja_y;
-    float przemieszczenie_y; 
-    bool czy_widoczna;
-} Gwiazda;
+    float position_x, position_y;
+    float move_y; 
+    bool is_visible;
+} Star;
 
 typedef struct {
-    float pozycja_x, pozycja_y;
-    float przemieszczenie_x, przemieszczenie_y; 
-    int szerokosc, wysokosc;
-    int aktualne_zycie;
-    bool czy_widoczny;
-} Mysliwy;
+    float position_x, position_y;
+    float move_x, move_y; 
+    int width, height;
+    int life_points;
+    bool is_visible;
+} Hunter;
 
-void PojawienieJaskolki(Jaskolka *jaskolka){
-    jaskolka -> pozycja_x = 10;
-    jaskolka -> pozycja_y = 10;
-    jaskolka -> przemieszczenie_x = 0.1;
-    jaskolka -> przemieszczenie_y = 0.1;
-    jaskolka -> aktualne_zycie = Zycie_jaskolki;
+
+// =====================================================
+//                Swallow Functionality
+// =====================================================
+
+void SwallowSpawn(Swallow *Swallow){
+    Swallow -> position_x = 10;
+    Swallow -> position_y = 10;
+    Swallow -> move_x = 0.1;
+    Swallow -> move_y = 0.1;
+    Swallow -> life_points = Swallow_Lp;
 }
 
-//Segment poswiecony gwiazdom
-void CzyszczenieGwiazd(Gwiazda *gwiazdy){
-    for (int i = 0; i < Ilosc_gwiazd; i++){
-        gwiazdy[i].czy_widoczna = false;
+// =====================================================
+//               Mixed Actors Functionality
+// =====================================================
+
+void PoinReached(Star *Star, Swallow *Swallow){
+    if(((int)Star->position_x == (int)Swallow->position_x) && ((int)Star->position_y == (int)Swallow->position_y)){
+        Swallow->total_points +=1;
+        Star->is_visible=false;
     }
 }
-void CzyZebranoPunkt(Gwiazda *gwiazda, Jaskolka *jaskolka){
-    if(((int)gwiazda->pozycja_x == (int)jaskolka->pozycja_x) && ((int)gwiazda->pozycja_y == (int)jaskolka->pozycja_y)){
-        jaskolka->aktualne_pukty +=1;
-        gwiazda->czy_widoczna=false;
+
+// =====================================================
+//                Star Functionality
+// =====================================================
+
+
+void StarClear(Star *Stars){
+    for (int i = 0; i < Stars_Quantity; i++){
+        Stars[i].is_visible = false;
     }
 }
-bool CzyPozaEkranem(Gwiazda *gwiazda, int wysokosc_ekranu){
-    if(gwiazda->pozycja_y >= wysokosc_ekranu) return true;
+
+
+bool StarOutOfWindow(Star *Star, int Window_height){
+    if(Star->position_y >= Window_height) return true;
     return false;
 }
-void MechanikaGwiazd(Gwiazda *gwiazdy, Jaskolka *jaskola, int wysokosc_ekranu){
-    for(int i = 0; i < Ilosc_gwiazd; i++){
-        if(gwiazdy[i].czy_widoczna == true){
-            gwiazdy[i].przemieszczenie_y = 0.3;
-            gwiazdy[i].pozycja_y += gwiazdy[i].przemieszczenie_y; 
-            CzyZebranoPunkt(&gwiazdy[i], jaskola);
-            mvaddch((int)gwiazdy[i].pozycja_y, (int)gwiazdy[i].pozycja_x, '*' | A_BOLD);
-            if(CzyPozaEkranem(&gwiazdy[i], wysokosc_ekranu)) gwiazdy[i].czy_widoczna = false;
+void MechanicsOfStars(Star *Stars, Swallow *Player, int Window_height){
+    for(int i = 0; i < Stars_Quantity; i++){
+        if(Stars[i].is_visible == true){
+            Stars[i].move_y = rand() % 2 + 0.1; // wykombinowac lepszy sposob na predkosc
+            Stars[i].position_y += Stars[i].move_y; 
+            PoinReached(&Stars[i], Player);
+            mvaddch((int)Stars[i].position_y, (int)Stars[i].position_x, '*' | A_BOLD);
+            if(StarOutOfWindow(&Stars[i], Window_height)) Stars[i].is_visible = false;
         }
         else{
-            if((rand() % 100) < Szansa_na_gwiazde){
-                gwiazdy[i].czy_widoczna = true;
-                gwiazdy[i].pozycja_y = 1;
-                gwiazdy[i].pozycja_x = rand() % Szerokosc_ekranu;
+            if((rand() % 100) < Star_Spawn_Rate){
+                Stars[i].is_visible = true;
+                Stars[i].position_y = 1;
+                Stars[i].position_x = rand() % Window_Width;
             }
 
         }
     }
 }
-void CzyszczenieMysliwych(Mysliwy *mysliwi){
-    for (int i = 0; i < Ilosc_mysliwych; i++){
-        mysliwi[i].czy_widoczny = false;
-        mysliwi[i].aktualne_zycie = false;
+
+
+// =====================================================
+//                Hunter Functionality
+// =====================================================
+
+
+void ClearHunter(Hunter *Hunters){
+    for (int i = 0; i < Hunters_Quantity; i++){
+        Hunters[i].is_visible = false;
+        Hunters[i].life_points = false;
+    }
+}
+
+bool HunyerOutOfWindow(Hunter *Hunter, int Window_height, int Window_width){
+    if(Hunter->position_y >= Window_height || Hunter->position_y < 0 || Hunter->position_x < 0 || Hunter->position_x >= Window_width) return true;
+    return false;
+}
+
+void MechanicOfHunter(Hunter *Hunters, Swallow *Player, int Window_height, int Window_width){
+    for (int i = 0; i < Hunters_Quantity; i++){
+            if(Hunters[i].is_visible == true){
+                Hunters[i].position_x += Hunters[i].move_x;
+                Hunters[i].position_y += Hunters[i].move_y;
+                mvaddch((int)Hunters[i].position_y, (int)Hunters[i].position_x, 'A' | A_BOLD);
+                if(HunyerOutOfWindow(&Hunters[i],Window_height,Window_width))Hunters[i].is_visible = false;
+            }
+            else{
+                if((rand() % 100) < Hunter_Spawn_Rate){
+                Hunters[i].is_visible = true;
+                Hunters[i].position_y = 1;
+                Hunters[i].position_x = rand() % Window_Width;
+                int Difference_x = Hunters[i].position_x - Player->position_x;
+                int Difference_y = Hunters[i].position_y - Player->position_y;
+                if(Difference_x > 0) Hunters[i].move_x = 1;
+                else if (Difference_x < 0) Hunters[i].move_x = -1;
+                else Hunters[i].move_x = 0;
+
+                if(Difference_y > 0) Hunters[i].move_y = 1;
+                else if(Difference_y < 0) Hunters[i].move_y = -1;
+                else Hunters[i].move_y = 0;
+            }
+            }
+
     }
 }
 
 
-int main(){
-    srand(time(NULL));
 
-    Mysliwy Mysliwi[Ilosc_mysliwych];
-    Gwiazda Gwiazdy[Ilosc_gwiazd];
-    Jaskolka gracz;
 
-    PojawienieJaskolki(&gracz);
-    CzyszczenieGwiazd(Gwiazdy);
-    CzyszczenieMysliwych(Mysliwi);
+// =====================================================
+//               Game Functionality
+// =====================================================
 
-    initscr();
-    noecho();
-    curs_set(0);
-    nodelay(stdscr, true);
 
-    bool czy_gramy = true;
-    int przyspieszenie = 1;
-    while (czy_gramy)
+
+
+void StartGame(Swallow *Player, Star *Stars, Hunter *Hunters){
+    bool Is_game = true;
+    int Acceleration = 1;
+    while (Is_game)
     {
-        int znak = getch();
-        if (znak != ERR){
-            switch (znak)
+        int Keyboard_ch = getch();
+        if (Keyboard_ch != ERR){
+            switch (Keyboard_ch)
             {
             case 'q':
-                czy_gramy = false;
+                Is_game = false;
                 break;
             case 'w':
-                gracz.przemieszczenie_y = -1 * przyspieszenie;
-                gracz.przemieszczenie_x = 0;
+                Player->move_y = -1 * Acceleration;
+                Player->move_x = 0;
                 break;
             case 's':
-                gracz.przemieszczenie_y = 1 * przyspieszenie;
-                gracz.przemieszczenie_x = 0;
+                Player->move_y = 1 * Acceleration;
+                Player->move_x = 0;
                 break;
             case 'a':
-                gracz.przemieszczenie_x = -1 * przyspieszenie;
-                gracz.przemieszczenie_y = 0;
+                Player->move_x = -1 * Acceleration;
+                Player->move_y = 0;
                 break;
             case 'd':
-                gracz.przemieszczenie_x = 1 * przyspieszenie;
-                gracz.przemieszczenie_y = 0;
+                Player->move_x = 1 * Acceleration;
+                Player->move_y = 0;
                 break;
             case 'p':
-                przyspieszenie = (przyspieszenie + 1)%5;
+                Acceleration = (Acceleration + 1)%5;
                 break;
             case 'o':
-                przyspieszenie = (przyspieszenie - 1)%5;
+                Acceleration = (Acceleration - 1)%5;
                 break;
                 
             default:
@@ -139,35 +198,61 @@ int main(){
             }
         }
 
-        gracz.pozycja_x += gracz.przemieszczenie_x;
-        gracz.pozycja_y += gracz.przemieszczenie_y;
+        Player->position_x += Player->move_x;
+        Player->position_y += Player->move_y;
 
         int max_y, max_x;
         getmaxyx(stdscr, max_y, max_x);
         
-        if(gracz.pozycja_x >= max_x-1) {
-             gracz.pozycja_x = max_x-2;
-             gracz.przemieszczenie_x = -gracz.przemieszczenie_x;
+        if(Player->position_x >= max_x-1) {
+             Player->position_x = max_x-2;
+             Player->move_x = -Player->move_x;
         }
-        if(gracz.pozycja_x <= 0) {
-             gracz.pozycja_x = 1;
-             gracz.przemieszczenie_x = -gracz.przemieszczenie_x;
+        if(Player->position_x <= 0) {
+             Player->position_x = 1;
+             Player->move_x = -Player->move_x;
         }
-        if(gracz.pozycja_y >= max_y-1) {
-             gracz.pozycja_y = max_y-2;
-             gracz.przemieszczenie_y = -gracz.przemieszczenie_y;
+        if(Player->position_y >= max_y-1) {
+             Player->position_y = max_y-2;
+             Player->move_y = -Player->move_y;
         }
-        if(gracz.pozycja_y <= 0) {
-             gracz.pozycja_y = 1;
-             gracz.przemieszczenie_y = -gracz.przemieszczenie_y;
+        if(Player->position_y <= 0) {
+             Player->position_y = 1;
+             Player->move_y = -Player->move_y;
         }
-        printf("Liczba punktow: %i", gracz.aktualne_pukty);
+        printf("Liczba punktow: %i", Player->total_points);
         clear();
-        mvaddch((int)gracz.pozycja_y, (int)gracz.pozycja_x, 'V' | A_BOLD);
-        MechanikaGwiazd(Gwiazdy, &gracz, max_y);
+        mvaddch((int)Player->position_y, (int)Player->position_x, 'V' | A_BOLD);
+        MechanicsOfStars(Stars, Player, max_y);
+        MechanicOfHunter(Hunters,Player,max_x,max_y);
         refresh();
-        usleep(Opoznienie);
+        usleep(Delay);
     }
     endwin();
+    
+}
+
+// =====================================================
+//                        Main
+// =====================================================
+
+
+int main(){
+    srand(time(NULL));
+
+    Hunter Hunters[Hunters_Quantity];
+    Star Stars[Stars_Quantity];
+    Swallow Player;
+
+    SwallowSpawn(&Player);
+    StarClear(Stars);
+    ClearHunter(Hunters);
+
+    initscr();
+    noecho();
+    curs_set(0);
+    nodelay(stdscr, true);
+    StartGame(&Player, Stars, Hunters);
+    
     return 0;
 }
